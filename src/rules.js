@@ -80,9 +80,24 @@ Include all 15 rules in findings, R1 to R15.`;
 }
 
 export function parseJson(text) {
-  const a = text.indexOf("{"), b = text.lastIndexOf("}");
-  if (a < 0 || b < a) throw new Error("The AI reply did not contain a report.");
-  return JSON.parse(text.slice(a, b + 1));
+  const t = String(text || "");
+  const candidates = [];
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t);
+  if (fence) candidates.push(fence[1]);
+  const b = t.lastIndexOf("}");
+  for (let a = t.indexOf("{"); a >= 0 && a < b; a = t.indexOf("{", a + 1)) {
+    candidates.push(t.slice(a, b + 1));
+    if (candidates.length > 6) break;
+  }
+  for (const c of candidates) {
+    for (const v of [c, c.replace(/,\s*([}\]])/g, "$1")]) {
+      try {
+        const o = JSON.parse(v);
+        if (o && typeof o === "object" && !Array.isArray(o)) return o;
+      } catch { /* try the next candidate */ }
+    }
+  }
+  throw new Error("The AI reply did not contain a readable report.");
 }
 
 const STATUSES = new Set(["pass", "warn", "fail", "unsure", "n/a"]);
