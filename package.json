@@ -1,0 +1,13 @@
+{
+  "name": "d9370-brand-check",
+  "version": "0.1.0",
+  "private": true,
+  "description": "District 9370 proof of concept: AI audit of images that use Rotary logos. Not an official Rotary International tool.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.168.0"
+  }
+}

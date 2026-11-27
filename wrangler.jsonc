@@ -1,0 +1,15 @@
+{
+  // District 9370 Brand Check proof of concept
+  "name": "brand-check",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "vars": {
+    // Claude model used for the review. Change here if a newer model is preferred.
+    "MODEL": "claude-sonnet-5-5"
+  }
+  // Secrets are NOT stored here. Set them in the Cloudflare dashboard or with:
+  //   npx wrangler secret put ANTHROPIC_API_KEY
+  //   npx wrangler secret put ACCESS_CODE
+}

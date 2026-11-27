@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brand Check Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exacting inspection report; advisory, never alarmist.
+   IDEA: an auditor's inspection sheet: specimen pinned left, ruled checklist right.
+   PICTURE: the uploaded image as the specimen beside the live checklist table.
+   COLOUR and TYPE: stone ground, black ink, brick accent for failures; Schibsted Grotesk throughout.
+   LAYOUT: specimen + controls left, report right; API spec and limits in bands below; stacks under 860px. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#111,#eeeae4);--mute:light-dark(#5d5850,#a9a296);--rule:light-dark(#cfc9bf,#3a352f);--brick:light-dark(#c8371e,#ff6b4f);--pass:light-dark(#2e6b4e,#6fcf9f);--warn:light-dark(#9a6200,#f0b552);--uns:light-dark(#6b6660,#b5aea4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:0 0 12px}h3{font-size:17px;margin:20px 0 6px}
+.lead{font-size:17px;max-width:68ch;margin:0}.mute{color:var(--mute)}
+.notice{margin-top:16px;border-left:4px solid var(--brick);background:var(--panel);padding:10px 14px;font-size:15px;max-width:80ch}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--rule);padding:20px}
+.drop{display:grid;place-items:center;text-align:center;min-height:260px;border:2px dashed var(--rule);padding:16px;cursor:pointer;position:relative}
+.drop.over{border-color:var(--brick)}.drop img{max-width:100%;max-height:420px;display:block}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+label{display:block;font-weight:500;margin:14px 0 4px;font-size:15px}
+select,input[type=text]{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);min-height:44px}
+button{font:inherit;font-weight:700;min-height:44px;padding:10px 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.verdict{display:flex;gap:16px;align-items:center;border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:6px}
+.stamp{font-weight:700;font-size:20px;padding:6px 12px;border:3px solid currentColor;white-space:nowrap}
+.v-pass{color:var(--pass)}.v-warn{color:var(--warn)}.v-fail{color:var(--brick)}.v-uns,.v-none{color:var(--uns)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:500;border-bottom:1px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--rule);padding:9px 8px;vertical-align:top}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border:1.5px solid currentColor;white-space:nowrap}
+.s-pass{color:var(--pass)}.s-fail{color:var(--brick)}.s-warn{color:var(--warn)}.s-unsure,.s-na,.s-wait{color:var(--uns)}
+.fix{display:block;margin-top:4px;color:var(--mute)}
+.sw{display:inline-block;width:18px;height:18px;border:1px solid var(--rule);vertical-align:-4px;margin-right:6px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+pre{background:var(--panel);border:1px solid var(--rule);padding:14px;font-size:13px;line-height:1.5;margin:0;overflow-x:auto;white-space:pre}
+.codehead{display:flex;justify-content:space-between;align-items:end;gap:8px;margin:18px 0 6px}
+.codehead button{min-height:36px;padding:4px 12px;font-size:14px}
+ul{padding-left:20px}li{margin:4px 0}a{color:inherit}
+.status{font-size:15px;min-height:1.5em;margin-top:10px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.stamp{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(1.25);opacity:0}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:12px"><div class="wrap">
+<h1>Brand Check: AI audit of images using Rotary logos</h1>
+<p class="lead">Upload an image, often one made by an AI tool, and this prototype checks how it uses Rotary logos against the published Brand Center rules. It reports each rule as pass, warning, fail or unsure, with the fix.</p>
+<p class="notice"><strong>Proof of concept prepared by District 9370</strong> to support a proposed Council on Resolutions resolution. It is not an official Rotary International tool, and its results are advisory. Images are sent to Anthropic's Claude API for review and are not stored by this service. Under RI's current AI Guidelines, only test with images you have permission to upload.</p>
+</div></header>
+
+<main class="band" style="padding-top:12px"><div class="wrap grid">
+<section class="panel" aria-labelledby="spec-h">
+<h2 id="spec-h">Specimen</h2>
+<div class="drop" id="drop">
+<div id="dropMsg"><strong>Drop an image here</strong><br><span class="mute">or click to choose a PNG, JPEG or WebP file</span></div>
+<img id="preview" alt="Uploaded image for checking" hidden>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose image">
+</div>
+<label for="use">Intended use</label>
+<select id="use">
+<option value="social">Social media post or web graphic</option>
+<option value="print">Flyer, poster or brochure</option>
+<option value="banner">Banner or event signage</option>
+<option value="small">Small item, such as a name badge or pin</option>
+<option value="embroidery">Embroidered apparel</option>
+<option value="profile">Social media profile picture</option>
+</select>
+<label for="entity">Official club, district or zone name (optional)</label>
+<input type="text" id="entity" placeholder="e.g. Rotary Club of Durban North" autocomplete="off">
+<div id="codeWrap" hidden>
+<label for="code">Access code</label>
+<input type="text" id="code" placeholder="Code supplied with the evaluation invitation" autocomplete="off" spellcheck="false">
+</div>
+<div class="row">
+<button id="run" disabled>Run brand check</button>
+<button id="clear" class="ghost" hidden>Clear</button>
+</div>
+<p class="status mute" id="status" role="status"></p>
+</section>
+
+<section class="panel" aria-labelledby="rep-h">
+<div class="verdict"><span class="stamp v-none" id="stamp">Not checked</span><div><h2 id="rep-h" style="margin:0">Inspection report</h2><p class="mute" id="summary" style="margin:2px 0 0">Upload an image to begin. The rules below will be checked.</p></div></div>
+<table class="stack" id="rules"><thead><tr><th style="width:42%">Rule</th><th style="width:16%">Result</th><th>Observation and fix</th></tr></thead><tbody></tbody></table>
+<div id="corrWrap" hidden>
+<div class="codehead"><h3 style="margin:0">Correction prompt for your AI app</h3><button class="ghost" data-copy="corr">Copy</button></div>
+<pre id="corr" style="white-space:pre-wrap"></pre>
+</div>
+<h3>Measured colours</h3>
+<p class="mute" id="colNote" style="margin:0 0 6px;font-size:15px">Saturated colours in the image are compared with the official Brand Center values. Lighting and photo effects shift colours, so this is a guide.</p>
+<table class="stack" id="colours"><thead><tr><th>Colour family</th><th>Measured</th><th>Official</th><th>Difference</th></tr></thead><tbody><tr><td colspan="4" class="mute">No image yet.</td></tr></tbody></table>
+<div class="row"><button class="ghost" id="copyRep" disabled>Copy report</button></div>
+</section>
+</div></main>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--rule)"><div class="wrap">
+<h2>How other AI tools would call it</h2>
+<p class="lead">This check also runs as a service that AI assistants can call before they hand an image back. The prompt and tool below are the proposed design, for use only if RI approves the approach.</p>
+<table style="margin-top:16px;max-width:900px"><tbody>
+<tr><td style="width:34%"><strong>MCP endpoint</strong> (for AI assistants)</td><td><code id="mcpUrl">/mcp</code></td></tr>
+<tr><td><strong>JSON API</strong> (for developers)</td><td><code id="apiUrl">POST /api/check</code></td></tr>
+<tr><td><strong>Authentication</strong></td><td id="authNote">Header <code>Authorization: Bearer &lt;access code&gt;</code>, or add <code>?code=&lt;access code&gt;</code> to the address if the assistant cannot send headers.</td></tr>
+</tbody></table>
+<div class="cols">
+<div>
+<div class="codehead"><h3 style="margin:0">Standard prompt line</h3><button class="ghost" data-copy="p1">Copy</button></div>
+<pre id="p1">When you create any image that includes a Rotary, Rotaract or
+Interact logo:
+1. Use only the official logo file I provide. Place it
+   unchanged. Never draw, redraw, recolour or alter it.
+2. Follow the Rotary Brand Center logo rules.
+3. Before showing me the final image, send it to the
+   brand_check tool. Correct every item marked "fail" or
+   "warn", then check again until it passes.</pre>
+<div class="codehead"><h3 style="margin:0">Tool definition (MCP)</h3><button class="ghost" data-copy="p2">Copy</button></div>
+<pre id="p2">{
+  "name": "brand_check",
+  "description": "Audits an image that uses Rotary, Rotaract or Interact logos against Brand Center rules. Returns pass/warn/fail per rule with fixes.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["image"],
+    "properties": {
+      "image": {"type": "string", "description": "Base64 PNG/JPEG or https URL"},
+      "intended_use": {"enum": ["social","print","banner","small","embroidery","profile"]},
+      "entity_name": {"type": "string", "description": "Official club, district or zone name"}
+    }
+  }
+}</pre>
+</div>
+<div>
+<div class="codehead"><h3 style="margin:0">Response</h3><button class="ghost" data-copy="p3">Copy</button></div>
+<pre id="p3">{
+  "verdict": "needs_changes",
+  "logo_found": true,
+  "marks_detected": ["Club logo", "Mark of Excellence"],
+  "identified_entity": "Rotary Club of Example",
+  "confidence": "medium",
+  "summary": "Club logo present; wheel recoloured.",
+  "findings": [
+    {"id": "R5", "status": "fail",
+     "observation": "Wheel is yellow #ffd400, not Rotary Gold.",
+     "fix": "Replace with the official logo file."},
+    {"id": "R10", "status": "warn",
+     "observation": "Headline text touches the logo.",
+     "fix": "Leave space equal to the capital R height."}
+  ],
+  "correction_prompt": "Remove the yellow wheel logo and leave clear space top left for the official club logo file.",
+  "colours": [{"family": "Rotary Gold", "measured": "#ffd400", "delta_e": 25.8}]
+}</pre>
+<h3>What a production version adds</h3>
+<ul>
+<li>Exact comparison against the official logo files, to catch subtle redrawing.</li>
+<li>Rules maintained by RI's brand team, with versions.</li>
+<li>Testing on a library of correct and incorrect samples, with published accuracy.</li>
+<li>A human review route for "unsure" results.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Add Brand Guard to your own AI app</h2>
+<p class="lead">Members can build the check into the AI app they already use. The app then follows the brand rules while creating, checks its own image, and reports back with a correction prompt. Where the app can connect to outside tools, it also sends the image to this checker.</p>
+<table class="stack" style="margin-top:16px"><thead><tr><th style="width:28%">AI app</th><th style="width:36%">What to add</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Any app (ChatGPT, Gemini, Copilot, Claude, Meta AI)</td><td><a href="/kit/rotary-brand-guard-prompt.md">Brand Guard instructions</a> in custom instructions, a Project, a Gem or an agent</td><td>Follows the rules, never draws the logo, self-checks every image and gives a correction prompt</td></tr>
+<tr><td>Claude</td><td><a href="/kit/rotary-brand-guard-skill.zip">Brand Guard skill</a> (upload it in Claude's skills settings) plus this site's MCP endpoint as a connector</td><td>Applies the rules automatically and calls the checker on finished images</td></tr>
+<tr><td>ChatGPT custom GPT</td><td>The Brand Guard instructions plus an Action importing <a href="/openapi.json">/openapi.json</a>, with the access code as an API key header named x-access-code</td><td>Sends the image to the checker and shows the verdict and fixes in the chat</td></tr>
+<tr><td>Other MCP-capable assistants</td><td>The MCP endpoint above</td><td>Calls brand_check before returning an image</td></tr>
+</tbody></table>
+<div class="row"><button class="ghost" id="copyGuard">Copy Brand Guard instructions</button></div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<h2>Limits of this prototype</h2>
+<ul>
+<li>The review is done by an AI model reading the image. It can miss small errors or misread tiny text; anything it cannot judge is marked unsure.</li>
+<li>Colour measurement averages screen colours and cannot confirm print colours (PMS or CMYK).</li>
+<li>Rules are summarised from public Brand Center pages as of November 2026 and may be incomplete.</li>
+</ul>
+<p class="mute" style="font-size:14px">Rule sources: <a href="https://brandcenter.rotary.org/en-us/our-brand/brand-elements/logos-and-graphics/dos-and-donts">Brand Center do's and don'ts</a> · <a href="https://brandcenter.rotary.org/en-us/help-and-faq/faq/logos-and-lockups">Logos and lockups FAQ</a> · <a href="https://brandcenter.rotary.org/en-us/our-brand/brand-elements/colors">Brand colours</a> · <a href="https://www.endpolio.org/sites/default/files/rotary_logo_and_graphic_brand_guidelines.pdf">Logo and graphic guidelines</a></p>
+</div></footer>
+
+<script>
+{
+const RULES=[
+['R1','Logo identifies the club, district or zone','The Masterbrand Signature must not appear alone; it must carry the club name or district or zone number.'],
+['R2','Current logo only','No earlier Rotary logo versions, such as the wheel-only emblem retired in July 2013, except in historic photos of events before then.'],
+['R3','Logo not redrawn, distorted or rearranged','Components not moved, stretched, rotated or redrawn. AI-generated wheels often have the wrong number of spokes or cogs, a missing keyway, or garbled lettering.'],
+['R4','Logo shown in full','No cropping, covering or partial use, and its elements not reused in another logo.'],
+['R5','Official colours only','"Rotary" in Royal Blue and the wheel in Rotary Gold, or an approved one-colour version (azure or black for the Mark of Excellence). No other colours in the logo.'],
+['R6','Club name styled as in the template','Club name not recoloured or set in a different font, and no images added to the club logo.'],
+['R7','No extra words in the logo','No mottos, event themes or descriptions in, above or below the logo; place them elsewhere.'],
+['R8','Nothing to the right of the wheel except a partner','The club name must not sit to the right of the wheel; that space is reserved for a lockup partner.'],
+['R9','Lockup has one partner only','One partner, sponsor, program or event per lockup, with a single divider; no extra vertical lines for more partners.'],
+['R10','Clear space around the logo','Empty space on all sides at least the height of the capital R in "Rotary" (capital I for Interact).'],
+['R11','Mark of Excellence used correctly','Wheel not used alone or as a club logo (except an identified club or district social profile picture), placed near the club logo, "Rotary International" in the wheel, no simplified version.'],
+['R12','Not inside another logo','Rotary logos are not placed inside, or made a subordinate part of, another logo.'],
+['R13','"Rotary" not translated','The word Rotary stays in English; the club name may be in the local language.'],
+['R14','Legible at the intended size','Logo readable; the Simplified Masterbrand Signature is used below 1.25 cm or for embroidery.'],
+['R15','Name spelled as given','Club, district or zone name in the logo matches the official name entered (checked only if a name is given).']];
+const PAL=[['Rotary Royal Blue','#17458f'],['Rotary Gold','#f7a81b'],['Azure','#0067c8'],['Sky Blue (Interact)','#00a2e0'],['Cranberry (Rotaract)','#d41367']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LABEL={pass:'Pass',fail:'Fail',warn:'Warning',unsure:'Unsure',na:'N/A',wait:'Not checked'};
+let blob=null,colours=[],report=null,ready=false,needCode=false,busy=false;
+
+function renderRules(f){
+  const by={};(f||[]).forEach(x=>{if(x&&x.id)by[String(x.id).toUpperCase()]=x});
+  $('rules').tBodies[0].innerHTML=RULES.map(([id,t,d])=>{
+    const x=by[id];let s=x?String(x.status||'').toLowerCase().replace('n/a','na'):'wait';
+    if(!LABEL[s])s='unsure';
+    const body=x&&x.observation?`${esc(x.observation)}${x.fix&&s!=='pass'&&s!=='na'?`<span class="fix">Fix: ${esc(x.fix)}</span>`:''}`:`<span class="mute">${esc(d)}</span>`;
+    return `<tr><td><strong>${id}</strong> ${esc(t)}</td><td><span class="chip s-${s}">${LABEL[s]}</span></td><td>${body}</td></tr>`}).join('');
+}
+renderRules();
+
+// colour maths
+const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const rgb2hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+function lab(r,g,b){const f=v=>(v/=255,v<=.04045?v/12.92:((v+.055)/1.055)**2.4);const R=f(r),G=f(g),B=f(b);
+  let x=(R*.4124+G*.3576+B*.1805)/.95047,y=R*.2126+G*.7152+B*.0722,z=(R*.0193+G*.1192+B*.9505)/1.08883;
+  const k=t=>t>.008856?Math.cbrt(t):7.787*t+16/116;x=k(x);y=k(y);z=k(z);return[116*y-16,500*(x-y),200*(y-z)]}
+const dE=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const PL=PAL.map(([n,h])=>({n,h,l:lab(...hex2rgb(h))}));
+
+function measure(img){
+  const m=Math.min(1,256/Math.max(img.naturalWidth,img.naturalHeight));
+  const w=Math.max(1,Math.round(img.naturalWidth*m)),h=Math.max(1,Math.round(img.naturalHeight*m));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,fam=PL.map(()=>({n:0,bins:new Map()}));let tot=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<128)continue;tot++;const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+    if(mx<40||mx===0||(mx-mn)/mx<.35)continue;const L=lab(r,g,b);let bi=-1,bd=1e9;
+    PL.forEach((p,j)=>{const e=dE(L,p.l);if(e<bd){bd=e;bi=j}});if(bd>35)continue;
+    const F=fam[bi];F.n++;const k=(r>>3)+','+(g>>3)+','+(b>>3);const v=F.bins.get(k)||[0,0,0,0];v[0]+=r;v[1]+=g;v[2]+=b;v[3]++;F.bins.set(k,v)}
+  return fam.map((F,j)=>{if(!tot||F.n/tot<.004)return null;let best=null;for(const v of F.bins.values())if(!best||v[3]>best[3])best=v;
+    const rgb=[best[0]/best[3],best[1]/best[3],best[2]/best[3]];const e=dE(lab(...rgb),PL[j].l);
+    return{family:PL[j].n,official:PL[j].h,measured:rgb2hex(rgb),delta_e:+e.toFixed(1),share:+(100*F.n/tot).toFixed(1)}}).filter(Boolean);
+}
+function renderColours(){
+  const tb=$('colours').tBodies[0];
+  if(!colours.length){tb.innerHTML='<tr><td colspan="4" class="mute">No colours close to the Rotary palette were found.</td></tr>';return}
+  tb.innerHTML=colours.map(c=>{const s=c.delta_e<=6?'pass':c.delta_e<=12?'warn':'fail';const t=c.delta_e<=6?'Matches':c.delta_e<=12?'Close':'Off-brand';
+    return `<tr><td>${esc(c.family)} <span class="mute">(${c.share}% of image)</span></td><td><span class="sw" style="background:${esc(c.measured)}"></span>${esc(c.measured)}</td><td><span class="sw" style="background:${esc(c.official)}"></span>${esc(c.official)}</td><td><span class="chip s-${s}">${t}</span> ΔE ${c.delta_e}</td></tr>`}).join('');
+}
+
+function setStatus(t){$('status').textContent=t}
+function updateRun(){$('run').disabled=!blob||busy||!ready}
+try{const saved=localStorage.getItem('bc-code');if(saved)$('code').value=saved}catch(e){}
+
+function load(file){
+  if(!file||!/^image\//.test(file.type)){setStatus('Please choose a PNG, JPEG or WebP image.');return}
+  const url=URL.createObjectURL(file),img=$('preview');
+  img.onload=()=>{
+    colours=measure(img);renderColours();
+    const m=Math.min(1,1568/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*m);c.height=Math.round(img.naturalHeight*m);const x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+    c.toBlob(b=>{blob=b;updateRun();setStatus(ready?'Ready. Choose the intended use, then run the check.':'Image loaded. The checking service is not reachable; colour measurement still works.')},'image/jpeg',.92);
+  };
+  img.src=url;img.hidden=false;$('dropMsg').hidden=true;$('clear').hidden=false;
+  report=null;$('corrWrap').hidden=true;renderRules();$('stamp').className='stamp v-none';$('stamp').textContent='Not checked';$('summary').textContent='Image loaded. Run the check to complete the report.';$('copyRep').disabled=true;
+}
+$('file').addEventListener('change',e=>load(e.target.files[0]));
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+$('clear').addEventListener('click',()=>{$('corrWrap').hidden=true;blob=null;colours=[];report=null;$('file').value='';$('preview').hidden=true;$('preview').removeAttribute('src');$('dropMsg').hidden=false;$('clear').hidden=true;
+  renderRules();$('colours').tBodies[0].innerHTML='<tr><td colspan="4" class="mute">No image yet.</td></tr>';$('stamp').className='stamp v-none';$('stamp').textContent='Not checked';$('summary').textContent='Upload an image to begin. The rules below will be checked.';$('copyRep').disabled=true;setStatus('');updateRun()});
+
+const STAMP={pass:'pass',needs_changes:'warn',fail:'fail',needs_review:'uns',no_logo:'none'};
+const toDataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
+
+$('run').addEventListener('click',async()=>{
+  if(!blob||!ready||busy)return;
+  const code=$('code').value.trim();
+  if(needCode&&!code){setStatus('Please enter the access code supplied with your invitation.');$('code').focus();return}
+  busy=true;updateRun();setStatus('Reviewing the image against 15 rules. This takes about 20 to 40 seconds.');
+  $('stamp').className='stamp v-uns';$('stamp').textContent='Checking…';
+  try{
+    const res=await fetch('/api/check',{method:'POST',headers:{'content-type':'application/json','x-access-code':code},
+      body:JSON.stringify({image:await toDataURL(blob),intended_use:$('use').value,entity_name:$('entity').value.trim(),colours})});
+    const r=await res.json().catch(()=>({error:'The service returned an unreadable reply.'}));
+    if(!res.ok)throw new Error(r.error||('Error '+res.status));
+    try{if(code)localStorage.setItem('bc-code',code)}catch(e){}
+    report=r;renderRules(r.findings);
+    $('stamp').className='stamp v-'+(STAMP[r.verdict]||'none');$('stamp').textContent=r.verdict_label||'Checked';
+    const marks=r.marks_detected&&r.marks_detected.length?' Marks seen: '+r.marks_detected.join(', ')+'.':'';
+    $('summary').textContent=(r.summary||'')+marks+(r.confidence?` Confidence: ${r.confidence}.`:'');
+    $('corr').textContent=r.correction_prompt||'';$('corrWrap').hidden=!r.correction_prompt;
+    $('copyRep').disabled=false;setStatus('Check complete. Results are advisory.');
+  }catch(e){
+    $('stamp').className='stamp v-none';$('stamp').textContent='Not checked';
+    setStatus(e.message||'The review could not be completed. Please try again.');
+  }finally{busy=false;updateRun()}
+});
+
+$('copyRep').addEventListener('click',async()=>{
+  if(!report)return;
+  const lines=[`Brand Check report (District 9370 prototype, advisory)`,`Result: ${report.verdict_label}`,`Intended use: ${$('use').selectedOptions[0].textContent}`,`Summary: ${report.summary||''}`,'',
+    ...(report.findings||[]).map(f=>`${f.id} ${f.rule}: ${String(f.status).toUpperCase()}${f.observation?' - '+f.observation:''}${f.fix&&!['pass','n/a'].includes(f.status)?' Fix: '+f.fix:''}`),
+    '',...colours.map(c=>`${c.family}: measured ${c.measured} vs official ${c.official}, ΔE ${c.delta_e}`),...(report.correction_prompt?['','Correction prompt: '+report.correction_prompt]:[])];
+  try{await navigator.clipboard.writeText(lines.join('\n'));setStatus('Report copied.')}catch(e){setStatus('Copy was blocked by the browser.')}
+});
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($(b.dataset.copy).textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}catch(e){b.textContent='Blocked'}}));
+
+$('mcpUrl').textContent=location.origin+'/mcp';
+$('copyGuard').addEventListener('click',async()=>{const b=$('copyGuard');try{const t=await (await fetch('/kit/rotary-brand-guard-prompt.md')).text();await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent='Copy blocked: open the instructions link instead'}setTimeout(()=>b.textContent='Copy Brand Guard instructions',2500)});
+$('apiUrl').textContent='POST '+location.origin+'/api/check';
+(async()=>{
+  try{
+    const r=await fetch('/api/rules');if(!r.ok)throw 0;const d=await r.json();
+    if(Array.isArray(d.rules)&&d.rules.length){RULES.length=0;d.rules.forEach(x=>RULES.push([x.id,x.title,x.detail]));if(!report)renderRules()}
+    needCode=!!d.access_code_required;$('codeWrap').hidden=!needCode;
+    if(!needCode)$('authNote').textContent='No access code is required on this installation.';
+    ready=true;
+  }catch(e){setStatus('The checking service is not reachable. Colour measurement still works.')}
+  updateRun();if(blob&&ready)setStatus('Ready. Choose the intended use, then run the check.');
+})();
+}
+</script>
+</body>
+</html>
