@@ -63,6 +63,27 @@ async function readImage(image, mediaType) {
   return { type, data };
 }
 
+async function callClaude(env, model, messages) {
+  const r = await fetch((env.API_BASE || "https://api.anthropic.com") + "/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: 4096, messages }),
+  });
+  if (!r.ok) {
+    console.log("Anthropic API error", r.status, (await r.text()).slice(0, 500));
+    if (r.status === 401) throw new HttpError(502, "The AI service rejected the API key. Check ANTHROPIC_API_KEY in Cloudflare.");
+    if (r.status === 404) throw new HttpError(502, `The AI model "${model}" was not found. Check MODEL in wrangler.jsonc.`);
+    if (r.status === 429) throw new HttpError(429, "The AI service is busy or the spending limit was reached. Please try again shortly.");
+    throw new HttpError(502, "The AI review could not be completed.");
+  }
+  const d = await r.json();
+  return { text: (d.content || []).filter(c => c.type === "text").map(c => c.text).join(""), stop_reason: d.stop_reason || "" };
+}
+
+function tryParse(text) {
+  try { return normalise(parseJson(text)); } catch { return null; }
+}
+
 async function brandCheck(env, input) {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, "The service is not configured: ANTHROPIC_API_KEY is missing.");
   // ChatGPT custom GPT Actions pass uploaded or generated files as openaiFileIdRefs with a download link.
@@ -74,27 +95,31 @@ async function brandCheck(env, input) {
   const prompt = buildPrompt({ intendedUse, entityName: input.entity_name, colours });
   const model = env.MODEL || "claude-sonnet-5-5";
 
-  const r = await fetch((env.API_BASE || "https://api.anthropic.com") + "/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({
-      model,
-      max_tokens: 2000,
-      messages: [{ role: "user", content: [
-        { type: "image", source: { type: "base64", media_type: img.type, data: img.data } },
-        { type: "text", text: prompt },
-      ] }],
-    }),
-  });
-  if (!r.ok) {
-    console.log("Anthropic API error", r.status, (await r.text()).slice(0, 500));
-    throw new HttpError(r.status === 429 ? 429 : 502, r.status === 429 ? "The AI service is busy. Please try again shortly." : "The AI review could not be completed.");
+  const userTurn = { role: "user", content: [
+    { type: "image", source: { type: "base64", media_type: img.type, data: img.data } },
+    { type: "text", text: prompt },
+  ] };
+
+  // First attempt.
+  const first = await callClaude(env, model, [userTurn]);
+  if (first.stop_reason === "refusal") throw new HttpError(422, "The AI declined to review this image.");
+  let report = tryParse(first.text);
+
+  // If the reply was not valid JSON (extra text, or cut off), ask once more for the JSON only.
+  if (!report) {
+    console.log("Unreadable AI reply (attempt 1)", JSON.stringify({ stop_reason: first.stop_reason, length: first.text.length, start: first.text.slice(0, 300), end: first.text.slice(-300) }));
+    const retry = first.text.trim()
+      ? [userTurn, { role: "assistant", content: first.text.trim() }, { role: "user", content: "Your reply could not be read as JSON. Reply again with ONLY the JSON object described above: valid JSON, all 15 findings, no other text, no code fences. Keep observations short." }]
+      : [userTurn];
+    const second = await callClaude(env, model, retry);
+    report = tryParse(second.text);
+    if (!report) {
+      console.log("Unreadable AI reply (attempt 2)", JSON.stringify({ stop_reason: second.stop_reason, length: second.text.length, start: second.text.slice(0, 300), end: second.text.slice(-300) }));
+      throw new HttpError(502, second.stop_reason === "max_tokens"
+        ? "The AI reply was too long and was cut off. Please try again."
+        : "The AI reply could not be read. Please try again.");
+    }
   }
-  const d = await r.json();
-  const text = (d.content || []).filter(c => c.type === "text").map(c => c.text).join("");
-  let report;
-  try { report = normalise(parseJson(text)); }
-  catch { throw new HttpError(502, "The AI reply could not be read. Please try again."); }
   const [code, label] = verdict(report);
   return {
     verdict: code,
